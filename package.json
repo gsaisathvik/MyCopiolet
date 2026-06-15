@@ -1,0 +1,8 @@
+{
+  "name": "navasharp-root",
+  "version": "1.0.0",
+  "description": "Root workspace to run frontend and electron concurrently",
+  "scripts": {
+    "dev": "node dev.js"
+  }
+}
