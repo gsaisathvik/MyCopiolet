@@ -4,14 +4,37 @@ import InterviewPanel from './components/InterviewPanel';
 import Teleprompter from './components/Teleprompter';
 import TopBar from './components/TopBar';
 import Notetaker from './components/Notetaker';
+import JobRadar from './components/JobRadar';
 import './App.css';
 
 const ipcRenderer = window.require ? window.require('electron').ipcRenderer : null;
 
 export default function App() {
-  const [windowType, setWindowType] = useState('auth');
-  const [token, setToken] = useState(null);
-  const [user, setUser] = useState(null);
+  const [windowType, setWindowType] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const winParam = params.get('window');
+
+    if (winParam && ['teleprompter', 'topbar'].includes(winParam)) {
+      return winParam;
+    }
+    const savedToken = localStorage.getItem('auth_token');
+    const savedView = localStorage.getItem('active_window_type');
+    if (savedToken && savedView && ['auth', 'overlay', 'notetaker', 'radar'].includes(savedView)) {
+      return savedView;
+    }
+    return 'auth';
+  });
+
+  const [token, setToken] = useState(() => localStorage.getItem('auth_token'));
+  const [user, setUser] = useState(() => {
+    try {
+      const savedUser = localStorage.getItem('auth_user');
+      return savedUser ? JSON.parse(savedUser) : null;
+    } catch (_) {
+      return null;
+    }
+  });
+
   const [toastMessage, setToastMessage] = useState(null);
   const toastTimeoutRef = React.useRef(null);
 
@@ -36,11 +59,17 @@ export default function App() {
     }
   }, [windowType]);
 
-  // Parse window parameter from URL Query string on load
+  // Save active view selection to localStorage for persistence across refreshes
+  useEffect(() => {
+    if (windowType && ['auth', 'overlay', 'notetaker', 'radar'].includes(windowType)) {
+      localStorage.setItem('active_window_type', windowType);
+    }
+  }, [windowType]);
+
+  // Set document title on load/mount based on active view
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const winParam = params.get('window') || 'auth';
-    setWindowType(winParam);
+    const winParam = params.get('window');
 
     if (winParam === 'teleprompter') {
       document.title = 'Teleprompter & Notepad';
@@ -101,6 +130,7 @@ export default function App() {
     setUser(null);
     localStorage.removeItem('auth_token');
     localStorage.removeItem('auth_user');
+    localStorage.removeItem('active_window_type');
     setWindowType('auth');
     if (ipcRenderer) {
       ipcRenderer.send('go-back-to-auth');
@@ -131,6 +161,7 @@ export default function App() {
             onLogout={handleLogout}
             onGoToPanel={handleGoToPanel}
             onGoToNotetaker={() => setWindowType('notetaker')}
+            onGoToJobRadar={() => setWindowType('radar')}
             showToast={showToast}
             onLoginSuccess={(tok, usr, redirectTarget) => {
               setToken(tok);
@@ -139,7 +170,7 @@ export default function App() {
               if (usr) localStorage.setItem('auth_user', JSON.stringify(usr));
               
               let targetView = redirectTarget || 'auth';
-              if (targetView !== 'auth' && targetView !== 'notetaker' && targetView !== 'overlay') {
+              if (targetView !== 'auth' && targetView !== 'notetaker' && targetView !== 'overlay' && targetView !== 'radar') {
                 targetView = 'auth';
               }
               
@@ -159,6 +190,7 @@ export default function App() {
             onLogout={handleLogout}
             onBackToLanding={handleBackToLanding}
             onGoToNotetaker={() => setWindowType('notetaker')}
+            onGoToJobRadar={() => setWindowType('radar')}
             showToast={showToast}
           />
         );
@@ -170,6 +202,19 @@ export default function App() {
             onLogout={handleLogout}
             onBackToLanding={handleBackToLanding}
             onGoToPanel={handleGoToPanel}
+            onGoToJobRadar={() => setWindowType('radar')}
+            showToast={showToast}
+          />
+        );
+      case 'radar':
+        return (
+          <JobRadar
+            token={token}
+            user={user}
+            onLogout={handleLogout}
+            onBackToLanding={handleBackToLanding}
+            onGoToPanel={handleGoToPanel}
+            onGoToNotetaker={() => setWindowType('notetaker')}
             showToast={showToast}
           />
         );
@@ -185,6 +230,7 @@ export default function App() {
             onLogout={handleLogout}
             onGoToPanel={handleGoToPanel}
             onGoToNotetaker={() => setWindowType('notetaker')}
+            onGoToJobRadar={() => setWindowType('radar')}
             showToast={showToast}
             onLoginSuccess={(tok, usr, redirectTarget) => {
               setToken(tok);
@@ -193,7 +239,7 @@ export default function App() {
               if (usr) localStorage.setItem('auth_user', JSON.stringify(usr));
               
               let targetView = redirectTarget || 'auth';
-              if (targetView !== 'auth' && targetView !== 'notetaker' && targetView !== 'overlay') {
+              if (targetView !== 'auth' && targetView !== 'notetaker' && targetView !== 'overlay' && targetView !== 'radar') {
                 targetView = 'auth';
               }
               

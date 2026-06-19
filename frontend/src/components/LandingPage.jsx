@@ -6,7 +6,7 @@ const ipcRenderer = window.require ? window.require('electron').ipcRenderer : nu
 // Backend API Base URL
 const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:4000').replace(/\/$/, '');
 
-export default function LandingPage({ token, user, onLogout, onGoToPanel, onGoToNotetaker, onLoginSuccess, showToast }) {
+export default function LandingPage({ token, user, onLogout, onGoToPanel, onGoToNotetaker, onGoToJobRadar, onLoginSuccess, showToast }) {
   const [showModal, setShowModal] = useState(false);
   const [modalMode, setModalMode] = useState('login'); // 'login' or 'register'
   const [activeSlide, setActiveSlide] = useState(0);
@@ -54,12 +54,11 @@ export default function LandingPage({ token, user, onLogout, onGoToPanel, onGoTo
 
   const handleActionClick = (action) => {
     const actionStr = typeof action === 'string' ? action : '';
-    const isMockup = ['resume', 'radar', 'dashboard', 'meetings', 'history', 'reminders', 'community', 'mock_interview'].includes(actionStr);
+    const isMockup = ['resume', 'dashboard', 'meetings', 'history', 'reminders', 'community', 'mock_interview'].includes(actionStr);
 
     if (isMockup) {
       const messages = {
         resume: 'Resume Builder is coming soon!',
-        radar: 'Job Radar is coming soon!',
         dashboard: 'Dashboard feature is coming soon!',
         meetings: 'Meetings scheduler is coming soon!',
         history: 'History log is coming soon!',
@@ -78,11 +77,13 @@ export default function LandingPage({ token, user, onLogout, onGoToPanel, onGoTo
     if (token) {
       if (actionStr === 'notetaker') {
         if (onGoToNotetaker) onGoToNotetaker();
+      } else if (actionStr === 'radar') {
+        if (onGoToJobRadar) onGoToJobRadar();
       } else {
         if (onGoToPanel) onGoToPanel();
       }
     } else {
-      const target = actionStr === 'notetaker' ? 'notetaker' : (actionStr === 'auth' ? 'auth' : 'overlay');
+      const target = actionStr === 'notetaker' ? 'notetaker' : (actionStr === 'radar' ? 'radar' : (actionStr === 'auth' ? 'auth' : 'overlay'));
       setLoginRedirectTarget(target);
       openModal('register');
     }
@@ -168,7 +169,7 @@ export default function LandingPage({ token, user, onLogout, onGoToPanel, onGoTo
             let loginPayload = null;
             try {
               loginPayload = await loginRes.json();
-            } catch (_) {}
+            } catch (_) { }
 
             if (loginRes.ok && loginPayload?.token) {
               setMessage('');
@@ -199,7 +200,7 @@ export default function LandingPage({ token, user, onLogout, onGoToPanel, onGoTo
         let loginPayload = null;
         try {
           loginPayload = await loginRes.json();
-        } catch (_) {}
+        } catch (_) { }
 
         if (loginRes.ok && loginPayload?.token) {
           setMessage('');
@@ -505,7 +506,8 @@ export default function LandingPage({ token, user, onLogout, onGoToPanel, onGoTo
               </ul>
               <span className="card-best-for best-green">Best for: Calls &amp; mock interviews</span>
               <button className="card-btn btn-dark" onClick={() => handleActionClick('notetaker')}>Open Notetaker <i className="fa-solid fa-arrow-right"></i></button>
-                 {/* Card 3 */}
+            </div>
+            {/* Card 3 */}
             <div className="card-feature">
               <span className="card-badge badge-purple">AI</span>
               <div className="card-icon icon-purple"><i className="fa-solid fa-pen-fancy"></i></div>
@@ -533,7 +535,7 @@ export default function LandingPage({ token, user, onLogout, onGoToPanel, onGoTo
               </ul>
               <span className="card-best-for best-cyan">Best for: Finding roles fast</span>
               <button className="card-btn btn-dark" onClick={() => handleActionClick('radar')}>Discover Jobs <i className="fa-solid fa-arrow-right"></i></button>
-            </div>         </div>
+            </div>
           </div>
         </section>
 

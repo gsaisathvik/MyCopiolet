@@ -2820,6 +2820,155 @@ body {
   cursor: pointer;
 }
 
+/* Version Switcher Styles */
+.teleprompter-window-root .version-switcher {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 6px 10px;
+  margin-top: 10px;
+  font-size: 11px;
+}
+
+.teleprompter-window-root .version-btn {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #475569;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 4px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: all 0.2s;
+}
+
+.teleprompter-window-root .version-btn:hover:not(:disabled) {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+  color: #1e293b;
+}
+
+.teleprompter-window-root .version-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.teleprompter-window-root .version-info {
+  font-weight: 700;
+  color: #475569;
+  text-transform: capitalize;
+}
+
+/* History Styles */
+.teleprompter-window-root .history-toggle-btn {
+  background: transparent;
+  border: none;
+  color: #64748b;
+  font-size: 15px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  transition: background 0.2s, color 0.2s;
+  -webkit-app-region: no-drag;
+}
+
+.teleprompter-window-root .history-toggle-btn:hover {
+  background: rgba(0, 0, 0, 0.05);
+  color: #6d28d9;
+}
+
+.teleprompter-window-root .history-drawer {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  min-height: 0;
+}
+
+.teleprompter-window-root .history-drawer-header {
+  padding: 12px;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.teleprompter-window-root .history-drawer-header h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.teleprompter-window-root .history-close-btn {
+  background: transparent;
+  border: none;
+  font-size: 20px;
+  color: #64748b;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.teleprompter-window-root .history-close-btn:hover {
+  color: #0f172a;
+}
+
+.teleprompter-window-root .history-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.teleprompter-window-root .history-item {
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+  text-align: left;
+}
+
+.teleprompter-window-root .history-item:hover {
+  border-color: #6d28d9;
+  background: #fcfaff;
+}
+
+.teleprompter-window-root .history-item-text {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #1e293b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 4px;
+}
+
+.teleprompter-window-root .history-item-meta {
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+
+.teleprompter-window-root .history-empty {
+  color: #94a3b8;
+  font-style: italic;
+  text-align: center;
+  margin-top: 40px;
+  font-size: 13px;
+}
+
 /* ==========================================================================
    4. TOPBAR OVERLAY STYLES (.topbar-window-root)
    ========================================================================== */

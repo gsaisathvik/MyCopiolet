@@ -4,7 +4,7 @@ const ipcRenderer = window.require ? window.require('electron').ipcRenderer : nu
 const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:4000').replace(/\/$/, '');
 const BUFFER_SIZE = 4096;
 
-export default function InterviewPanel({ token, user, onLogout, onBackToLanding, onGoToNotetaker, showToast }) {
+export default function InterviewPanel({ token, user, onLogout, onBackToLanding, onGoToNotetaker, onGoToJobRadar, showToast }) {
   // Setup Overlay vs Main Panel state
   const [setupComplete, setSetupComplete] = useState(false);
   const [showReadyCard, setShowReadyCard] = useState(false);
@@ -12,6 +12,8 @@ export default function InterviewPanel({ token, user, onLogout, onBackToLanding,
   const [setupInputValue, setSetupInputValue] = useState('');
   const [suggestions, setSuggestions] = useState([]);
   const [setupError, setSetupError] = useState('');
+
+  const searchTimeoutRef = useRef(null);
 
   // Start Session Confirmation Modal states
   const [showStartSessionModal, setShowStartSessionModal] = useState(false);
@@ -40,6 +42,7 @@ export default function InterviewPanel({ token, user, onLogout, onBackToLanding,
   const [answerAStatus, setAnswerAStatus] = useState('Paused');
   const [answerBStatus, setAnswerBStatus] = useState('Paused');
   const [screenHidden, setScreenHidden] = useState(true);
+  const [isMuted, setIsMuted] = useState(true);
 
   // Download states
   const [downloadTranscriptDisabled, setDownloadTranscriptDisabled] = useState(true);
@@ -139,6 +142,15 @@ export default function InterviewPanel({ token, user, onLogout, onBackToLanding,
     };
   }, []);
 
+  // Cleanup autocomplete search timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (searchTimeoutRef.current) {
+        clearTimeout(searchTimeoutRef.current);
+      }
+    };
+  }, []);
+
   // Auto-scroll answers when they change
   useEffect(() => {
     if (autoScroll && answerARef.current && isAtBottomARef.current) {
@@ -171,13 +183,20 @@ export default function InterviewPanel({ token, user, onLogout, onBackToLanding,
   const handleInputChange = (e) => {
     const val = e.target.value;
     setSetupInputValue(val);
+
+    if (searchTimeoutRef.current) {
+      clearTimeout(searchTimeoutRef.current);
+    }
+
     if (!val.trim()) {
-      setSuggestions([]);
+      // Revert to default suggestions and keep suggestions open
+      fetchRoleSkills('');
       return;
     }
-    // Simple debounce/throttle for search
-    const timer = setTimeout(() => fetchRoleSkills(val.trim()), 220);
-    return () => clearTimeout(timer);
+
+    searchTimeoutRef.current = setTimeout(() => {
+      fetchRoleSkills(val.trim());
+    }, 220);
   };
 
   const handleInputKeyDown = (e) => {
@@ -187,7 +206,7 @@ export default function InterviewPanel({ token, user, onLogout, onBackToLanding,
       if (v && !selectedTags.includes(v)) {
         setSelectedTags([...selectedTags, v]);
         setSetupInputValue('');
-        setSuggestions([]);
+        fetchRoleSkills('');
       }
     }
   };
@@ -197,7 +216,7 @@ export default function InterviewPanel({ token, user, onLogout, onBackToLanding,
       setSelectedTags([...selectedTags, tag]);
     }
     setSetupInputValue('');
-    setSuggestions([]);
+    fetchRoleSkills('');
   };
 
   const removeTag = (tag) => {
@@ -339,6 +358,9 @@ export default function InterviewPanel({ token, user, onLogout, onBackToLanding,
         ipcRenderer?.send('capture-error', 'Microphone track missing.');
         return;
       }
+
+      // Apply initial mute state
+      micTrack.enabled = !isMuted;
 
       audioContextRef.current = new AudioContextClass({ sampleRate: 16000 });
       if (audioContextRef.current.state === 'suspended') await audioContextRef.current.resume();
@@ -590,7 +612,7 @@ export default function InterviewPanel({ token, user, onLogout, onBackToLanding,
         setQsCount(prev => prev + 1);
         setQuestionsList(prev => [
           ...prev,
-          { question: q, index: prev.length + 1, time: sessionTimer }
+          { question: q, index: prev.length + 1, time: sessionTimer, answerA: 'Thinking…', answerB: 'Thinking…' }
         ]);
         setAnswerA('Thinking…');
         setAnswerB('Thinking…');
@@ -600,14 +622,31 @@ export default function InterviewPanel({ token, user, onLogout, onBackToLanding,
     };
 
     const onAiAnswer = (_, data) => {
+      const qText = data?.question || '';
       const answer = data?.answer || '';
       const isStreaming = data?.isStreaming === true;
       const panel = data?.panel === 'b' ? 'b' : 'a';
 
-      if (panel === 'a') {
-        setAnswerA(answer);
-      } else {
-        setAnswerB(answer);
+      // Update the answer within the questionsList array
+      setQuestionsList(prev => prev.map(q => {
+        const match = qText ? q.question === qText : q.question === currentQuestion;
+        if (match) {
+          return {
+            ...q,
+            [panel === 'a' ? 'answerA' : 'answerB']: answer
+          };
+        }
+        return q;
+      }));
+
+      // Only update the active displayed answer if it belongs to the currently selected question
+      const isForCurrentQuestion = qText ? qText === currentQuestion : true;
+      if (isForCurrentQuestion) {
+        if (panel === 'a') {
+          setAnswerA(answer);
+        } else {
+          setAnswerB(answer);
+        }
       }
 
       if (!isStreaming && panel === 'b') {
@@ -714,6 +753,24 @@ export default function InterviewPanel({ token, user, onLogout, onBackToLanding,
     ipcRenderer?.send('toggle-screen-share-visibility');
   };
 
+  const handleToggleMute = () => {
+    const nextMuted = !isMuted;
+    setIsMuted(nextMuted);
+
+    // Dynamically apply mute/unmute to the active mic stream track if it's currently running
+    if (streamsRef.current && streamsRef.current[1]) {
+      const micStream = streamsRef.current[1];
+      const micTrack = micStream.getAudioTracks()[0];
+      if (micTrack) {
+        micTrack.enabled = !nextMuted;
+      }
+    }
+
+    if (showToast) {
+      showToast(nextMuted ? 'Microphone muted' : 'Microphone unmuted');
+    }
+  };
+
   // Back button functionality
   const handleBackToLanding = () => {
     if (onBackToLanding) {
@@ -811,7 +868,7 @@ export default function InterviewPanel({ token, user, onLogout, onBackToLanding,
             <button onClick={(e) => { e.preventDefault(); if (onGoToNotetaker) onGoToNotetaker(); }} className="setup-action-btn btn-notetaker" type="button">
               <i className="fa-solid fa-microphone"></i> Notetaker
             </button>
-            <button onClick={() => showToast('Job Radar is coming soon!')} className="setup-action-btn btn-radar" type="button">
+            <button onClick={(e) => { e.preventDefault(); if (onGoToJobRadar) onGoToJobRadar(); }} className="setup-action-btn btn-radar" type="button">
               <i className="fa-solid fa-briefcase"></i> Job Radar
             </button>
             <div className="setup-lang-picker">
@@ -879,8 +936,8 @@ export default function InterviewPanel({ token, user, onLogout, onBackToLanding,
                 </button>
               </>
             )}
-            <button onClick={isListening ? stopAudioCapture : handleStartInterview} className={`mic-pill-btn ${isListening ? 'on' : 'off'}`} type="button">
-              <i className={`fa-solid ${isListening ? 'fa-microphone' : 'fa-microphone-slash'}`}></i> {isListening ? 'Mic On' : 'Mic Off'}
+            <button onClick={handleToggleMute} className={`mic-pill-btn ${!isMuted ? 'on' : 'off'}`} type="button">
+              <i className={`fa-solid ${!isMuted ? 'fa-microphone' : 'fa-microphone-slash'}`}></i> {!isMuted ? 'Mic On' : 'Mic Off'}
             </button>
             <div className="settings-wrapper" ref={settingsRef}>
               <button 
@@ -1018,7 +1075,11 @@ export default function InterviewPanel({ token, user, onLogout, onBackToLanding,
                         <div
                           key={idx}
                           className={`history-question-item ${item.question === currentQuestion ? 'active' : ''}`}
-                          onClick={() => setCurrentQuestion(item.question)}
+                          onClick={() => {
+                            setCurrentQuestion(item.question);
+                            setAnswerA(item.answerA || 'Waiting for question…');
+                            setAnswerB(item.answerB || 'Waiting for question…');
+                          }}
                         >
                           {item.index}. "{item.question}"
                         </div>
@@ -1150,7 +1211,7 @@ export default function InterviewPanel({ token, user, onLogout, onBackToLanding,
               <button onClick={(e) => { e.preventDefault(); if (onGoToNotetaker) onGoToNotetaker(); }} className="setup-action-btn btn-notetaker" type="button">
                 <i className="fa-solid fa-microphone"></i> Notetaker
               </button>
-              <button onClick={() => showToast('Job Radar is coming soon!')} className="setup-action-btn btn-radar" type="button">
+              <button onClick={(e) => { e.preventDefault(); if (onGoToJobRadar) onGoToJobRadar(); }} className="setup-action-btn btn-radar" type="button">
                 <i className="fa-solid fa-briefcase"></i> Job Radar
               </button>
               <div className="setup-lang-picker">
@@ -1260,7 +1321,7 @@ export default function InterviewPanel({ token, user, onLogout, onBackToLanding,
                   <div id="chips" className="chips">
                     {selectedTags.map((tag, idx) => (
                       <span className="chip" key={idx}>
-                        {tag} <button type="button" onClick={() => removeTag(tag)}>x</button>
+                        {tag} <button type="button" onClick={() => removeTag(tag)}><i className="fa-solid fa-xmark"></i></button>
                       </span>
                     ))}
                   </div>

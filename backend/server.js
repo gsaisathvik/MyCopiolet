@@ -204,6 +204,61 @@ app.get('/api/interview-panel-sessions', authenticateToken, async (req, res) => 
   }
 });
 
+// 7. Teleprompter: Get all questions (metadata only)
+app.get('/api/teleprompter/questions', authenticateToken, async (req, res) => {
+  try {
+    const questions = await db.getTeleprompterQuestions(req.user.userId);
+    res.json({ questions });
+  } catch (err) {
+    console.error('Retrieve teleprompter questions error:', err.message);
+    res.status(500).json({ error: { message: 'Failed to retrieve teleprompter questions.' } });
+  }
+});
+
+// 8. Teleprompter: Get single question with full versions
+app.get('/api/teleprompter/questions/:id', authenticateToken, async (req, res) => {
+  try {
+    const question = await db.getTeleprompterQuestionDetail(req.user.userId, req.params.id);
+    if (!question) {
+      return res.status(404).json({ error: { message: 'Question not found.' } });
+    }
+    res.json({ question });
+  } catch (err) {
+    console.error('Retrieve teleprompter question detail error:', err.message);
+    res.status(500).json({ error: { message: 'Failed to retrieve question detail.' } });
+  }
+});
+
+// 9. Teleprompter: Create a new question and its version 1
+app.post('/api/teleprompter/questions', authenticateToken, async (req, res) => {
+  try {
+    const { text, content, type } = req.body;
+    if (!text || !content) {
+      return res.status(400).json({ error: { message: 'Text and content are required.' } });
+    }
+    const question = await db.createTeleprompterQuestion(req.user.userId, text, content, type || 'normal');
+    res.status(201).json({ ok: true, question });
+  } catch (err) {
+    console.error('Create teleprompter question error:', err.message);
+    res.status(500).json({ error: { message: 'Failed to create teleprompter question.' } });
+  }
+});
+
+// 10. Teleprompter: Add new version to existing question
+app.post('/api/teleprompter/questions/:id/versions', authenticateToken, async (req, res) => {
+  try {
+    const { content, type } = req.body;
+    if (!content || !type) {
+      return res.status(400).json({ error: { message: 'Content and type are required.' } });
+    }
+    const question = await db.appendTeleprompterVersion(req.user.userId, req.params.id, content, type);
+    res.json({ ok: true, question });
+  } catch (err) {
+    console.error('Add teleprompter version error:', err.message);
+    res.status(500).json({ error: { message: 'Failed to append version.' } });
+  }
+});
+
 // Global Error Handler
 app.use((err, req, res, next) => {
   console.error('Unhandled server error:', err);

@@ -1146,6 +1146,76 @@ function setupIpcHandlers() {
       return { ok: false, error: err.message };
     }
   });
+
+  ipcMain.handle('teleprompter-save-question', async (event, { text, content, type }) => {
+    if (!persistToken || !persistBaseUrl) {
+      throw new Error('Not logged in.');
+    }
+    const res = await fetch(`${persistBaseUrl}/api/teleprompter/questions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${persistToken}`,
+      },
+      body: JSON.stringify({ text, content, type }),
+    });
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      throw new Error(errBody.error?.message || `Server error ${res.status}`);
+    }
+    return await res.json();
+  });
+
+  ipcMain.handle('teleprompter-save-version', async (event, { questionId, content, type }) => {
+    if (!persistToken || !persistBaseUrl) {
+      throw new Error('Not logged in.');
+    }
+    const res = await fetch(`${persistBaseUrl}/api/teleprompter/questions/${questionId}/versions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${persistToken}`,
+      },
+      body: JSON.stringify({ content, type }),
+    });
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      throw new Error(errBody.error?.message || `Server error ${res.status}`);
+    }
+    return await res.json();
+  });
+
+  ipcMain.handle('teleprompter-get-questions', async () => {
+    if (!persistToken || !persistBaseUrl) {
+      throw new Error('Not logged in.');
+    }
+    const res = await fetch(`${persistBaseUrl}/api/teleprompter/questions`, {
+      headers: {
+        Authorization: `Bearer ${persistToken}`,
+      },
+    });
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      throw new Error(errBody.error?.message || `Server error ${res.status}`);
+    }
+    return await res.json();
+  });
+
+  ipcMain.handle('teleprompter-get-question-detail', async (event, questionId) => {
+    if (!persistToken || !persistBaseUrl) {
+      throw new Error('Not logged in.');
+    }
+    const res = await fetch(`${persistBaseUrl}/api/teleprompter/questions/${questionId}`, {
+      headers: {
+        Authorization: `Bearer ${persistToken}`,
+      },
+    });
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      throw new Error(errBody.error?.message || `Server error ${res.status}`);
+    }
+    return await res.json();
+  });
 }
 
 function toBuffer(data) {

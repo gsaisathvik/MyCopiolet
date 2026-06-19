@@ -44,10 +44,26 @@ const SkillSchema = new mongoose.Schema({
   name: { type: String, required: true, unique: true }
 });
 
+// Teleprompter Question Schema with embedded versions
+const TeleprompterQuestionSchema = new mongoose.Schema({
+  userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  text: { type: String, required: true },
+  versions: [{
+    version: { type: Number, required: true },
+    type: { type: String, enum: ['normal', 'improvise', 'example'], default: 'normal' },
+    content: { type: String, required: true },
+    createdAt: { type: Date, default: Date.now }
+  }],
+  createdAt: { type: Date, default: Date.now }
+});
+
+TeleprompterQuestionSchema.index({ userId: 1, createdAt: -1 });
+
 const User = mongoose.model('User', UserSchema);
 const Session = mongoose.model('Session', SessionSchema);
 const Role = mongoose.model('Role', RoleSchema);
 const Skill = mongoose.model('Skill', SkillSchema);
+const TeleprompterQuestion = mongoose.model('TeleprompterQuestion', TeleprompterQuestionSchema);
 
 // Automatic DB seeding
 async function seedDb() {
@@ -112,6 +128,7 @@ module.exports = {
   Session,
   Role,
   Skill,
+  TeleprompterQuestion,
 
   // Users
   getUserByEmail: async (email) => {
@@ -177,5 +194,45 @@ module.exports = {
   getSessionsByUser: async (userId) => {
     return await Session.find({ userId })
       .sort({ createdAt: -1 });
+  },
+
+  // Teleprompter Helpers
+  getTeleprompterQuestions: async (userId) => {
+    return await TeleprompterQuestion.find({ userId })
+      .select('text createdAt versions.version versions.type versions.createdAt')
+      .sort({ createdAt: -1 });
+  },
+
+  getTeleprompterQuestionDetail: async (userId, questionId) => {
+    return await TeleprompterQuestion.findOne({ _id: questionId, userId });
+  },
+
+  createTeleprompterQuestion: async (userId, text, content, type = 'normal') => {
+    const newQuestion = new TeleprompterQuestion({
+      userId,
+      text,
+      versions: [{
+        version: 1,
+        type,
+        content
+      }]
+    });
+    await newQuestion.save();
+    return newQuestion;
+  },
+
+  appendTeleprompterVersion: async (userId, questionId, content, type) => {
+    const question = await TeleprompterQuestion.findOne({ _id: questionId, userId });
+    if (!question) {
+      throw new Error('Question not found');
+    }
+    const nextVal = question.versions.length + 1;
+    question.versions.push({
+      version: nextVal,
+      type,
+      content
+    });
+    await question.save();
+    return question;
   }
 };

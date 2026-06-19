@@ -20,7 +20,7 @@ const languageOptions = [
   { code: 'ar', name: 'Arabic' },
 ];
 
-export default function Notetaker({ token, user, onLogout, onBackToLanding, onGoToPanel, showToast }) {
+export default function Notetaker({ token, user, onLogout, onBackToLanding, onGoToPanel, onGoToJobRadar, showToast }) {
   const [activeTab, setActiveTab] = useState('record'); // 'record' or 'past'
   const [rightTab, setRightTab] = useState('live'); // 'live', 'notes', or 'feedback'
   const [isRecording, setIsRecording] = useState(false);
@@ -495,7 +495,7 @@ export default function Notetaker({ token, user, onLogout, onBackToLanding, onGo
           <button onClick={(e) => e.preventDefault()} className="setup-action-btn btn-notetaker active" type="button">
             <i className="fa-solid fa-microphone"></i> Notetaker
           </button>
-          <button onClick={() => showToast('Job Radar is coming soon!')} className="setup-action-btn btn-radar" type="button">
+          <button onClick={(e) => { e.preventDefault(); if (onGoToJobRadar) onGoToJobRadar(); }} className="setup-action-btn btn-radar" type="button">
             <i className="fa-solid fa-briefcase"></i> Job Radar
           </button>
           <div className="setup-lang-picker">
