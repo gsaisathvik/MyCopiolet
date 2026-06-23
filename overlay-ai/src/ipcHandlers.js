@@ -1147,6 +1147,16 @@ function setupIpcHandlers() {
     }
   });
 
+  ipcMain.handle('notetaker-chat-ask', async (event, { question }) => {
+    try {
+      const answer = await generateAnswer(question, 'a', null, null, 'improvise');
+      return { ok: true, answer };
+    } catch (err) {
+      console.error('[notetaker-chat] Error:', err.message);
+      return { ok: false, error: err.message };
+    }
+  });
+
   ipcMain.handle('teleprompter-save-question', async (event, { text, content, type }) => {
     if (!persistToken || !persistBaseUrl) {
       throw new Error('Not logged in.');

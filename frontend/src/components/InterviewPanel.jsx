@@ -42,7 +42,7 @@ export default function InterviewPanel({ token, user, onLogout, onBackToLanding,
   const [answerAStatus, setAnswerAStatus] = useState('Paused');
   const [answerBStatus, setAnswerBStatus] = useState('Paused');
   const [screenHidden, setScreenHidden] = useState(true);
-  const [isMuted, setIsMuted] = useState(true);
+  const [isMuted, setIsMuted] = useState(false);
 
   // Download states
   const [downloadTranscriptDisabled, setDownloadTranscriptDisabled] = useState(true);

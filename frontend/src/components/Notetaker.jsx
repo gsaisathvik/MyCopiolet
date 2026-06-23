@@ -42,14 +42,21 @@ export default function Notetaker({ token, user, onLogout, onBackToLanding, onGo
   const [displayedNotesLang, setDisplayedNotesLang] = useState('');
   const [pastSessions, setPastSessions] = useState([]);
 
+  const isProcessingActiveRef = useRef(false);
   const timerRef = useRef(null);
   const chatContainerRef = useRef(null);
 
+  const audioChunkQueueRef = useRef([]);
+  const audioFlushScheduledRef = useRef(false);
   const audioContextRef = useRef(null);
   const streamRef = useRef(null);
   const processorRef = useRef(null);
   const sourceRef = useRef(null);
   const accumulatedTranscriptRef = useRef('');
+
+  const isThinking =
+    chatMessages.length > 0 &&
+    chatMessages[chatMessages.length - 1].text === 'Thinking...';
 
   // Sync state values inside refs to be read in event listeners reliably
   const spokenLangRef = useRef('');
@@ -157,79 +164,165 @@ export default function Notetaker({ token, user, onLogout, onBackToLanding, onGo
     return int16.buffer;
   };
 
+  // const startAudioCapture = async (spLang, tgLang) => {
+  //   try {
+  //     // Safe environment checks to prevent crashes if APIs are missing
+  //     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  //     if (!AudioContextClass) {
+  //       throw new Error('AudioContext is not supported by your browser/client.');
+  //     }
+  //     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+  //       throw new Error('Microphone access APIs are not supported or not allowed in this environment.');
+  //     }
+
+  //     // 1. Instantiate AudioContext SYNCHRONOUSLY to associate it with user-gesture
+  //     const audioCtx = new AudioContextClass();
+  //     audioContextRef.current = audioCtx;
+
+  //     const constraints = {
+  //       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+  //     };
+
+  //     // 2. Request stream (runs asynchronously, but context was already initialized securely)
+  //     let stream;
+  //     try {
+  //       stream = await navigator.mediaDevices.getUserMedia(constraints);
+  //     } catch (errConstraints) {
+  //       console.warn('[notetaker] getUserMedia with constraints failed, trying generic fallback:', errConstraints);
+  //       try {
+  //         stream = await navigator.mediaDevices.getUserMedia({ audio: {} });
+  //       } catch (errFallback) {
+  //         throw new Error('No microphone found or access denied.');
+  //       }
+  //     }
+  //     streamRef.current = stream;
+
+  //     const track = stream.getAudioTracks()[0];
+  //     if (!track) {
+  //       throw new Error('Microphone track missing.');
+  //     }
+
+  //     if (audioCtx.state === 'suspended') {
+  //       await audioCtx.resume();
+  //     }
+  //     const rate = audioCtx.sampleRate;
+
+  //     const source = audioCtx.createMediaStreamSource(stream);
+  //     sourceRef.current = source;
+
+  //     const BUFFER_SIZE = 4096;
+  //     const processor = audioCtx.createScriptProcessor(BUFFER_SIZE, 1, 1);
+  //     processorRef.current = processor;
+
+  //     processor.onaudioprocess = (e) => {
+  //       if (!isProcessingActiveRef.current) return;
+  //       try {
+  //         const inputBuffer = e.inputBuffer;
+  //         if (!inputBuffer || inputBuffer.numberOfChannels < 1) return;
+  //         const inputData = inputBuffer.getChannelData(0);
+  //         if (!inputData || inputData.length === 0) return;
+
+  //         // Copy the data OUT of the audio buffer immediately (it gets reused)
+  //         const copy = new Float32Array(inputData.length);
+  //         copy.set(inputData);
+  //         audioChunkQueueRef.current.push(copy);
+
+  //         // Schedule a flush on the main JS thread — not the audio thread
+  //         if (!audioFlushScheduledRef.current) {
+  //           audioFlushScheduledRef.current = true;
+  //           setTimeout(() => {
+  //             audioFlushScheduledRef.current = false;
+  //             if (!isProcessingActiveRef.current || !ipcRenderer) return;
+  //             const queue = audioChunkQueueRef.current.splice(0);
+  //             for (const chunk of queue) {
+  //               const int16Buffer = float32ToInt16(chunk);
+  //               ipcRenderer.send('audio-chunk', new Uint8Array(int16Buffer));
+  //             }
+  //           }, 0);
+  //         }
+  //       } catch (err) {
+  //         console.error('[onaudioprocess] Audio chunk processing failed:', err);
+  //         isProcessingActiveRef.current = false;
+  //       }
+  //     };
+
+  //     // After source.connect(processor) etc., activate the guard:
+  //     isProcessingActiveRef.current = true;
+
+  //     const gain = audioCtx.createGain();
+  //     gain.gain.value = 0;
+
+  //     source.connect(processor);
+  //     processor.connect(gain);
+  //     gain.connect(audioCtx.destination);
+
+  //     const spName = languageOptions.find(l => l.code === spLang)?.name || spLang;
+  //     const tgName = languageOptions.find(l => l.code === tgLang)?.name || tgLang;
+  //     if (ipcRenderer) {
+  //       ipcRenderer.send('capture-started', rate, 'notetaker', spLang, tgLang, spName, tgName);
+  //     }
+  //   } catch (err) {
+  //     console.error('[notetaker] microphone capture failed:', err);
+  //     showToast('Microphone access error: ' + err.message);
+  //     setIsRecording(false);
+  //   }
+  // };
+
   const startAudioCapture = async (spLang, tgLang) => {
     try {
-      // Safe environment checks to prevent crashes if APIs are missing
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextClass) {
-        throw new Error('AudioContext is not supported by your browser/client.');
-      }
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        throw new Error('Microphone access APIs are not supported or not allowed in this environment.');
-      }
+      if (!AudioContextClass) throw new Error('AudioContext not supported.');
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error('Microphone APIs not available.');
 
-      // 1. Instantiate AudioContext SYNCHRONOUSLY to associate it with user-gesture
       const audioCtx = new AudioContextClass();
       audioContextRef.current = audioCtx;
 
-      const constraints = {
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-      };
-      
-      // 2. Request stream (runs asynchronously, but context was already initialized securely)
       let stream;
       try {
-        stream = await navigator.mediaDevices.getUserMedia(constraints);
-      } catch (errConstraints) {
-        console.warn('[notetaker] getUserMedia with constraints failed, trying generic fallback:', errConstraints);
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        });
+      } catch {
         try {
-          stream = await navigator.mediaDevices.getUserMedia({ audio: {} });
-        } catch (errFallback) {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        } catch {
           throw new Error('No microphone found or access denied.');
         }
       }
       streamRef.current = stream;
 
-      const track = stream.getAudioTracks()[0];
-      if (!track) {
-        throw new Error('Microphone track missing.');
-      }
+      if (!stream.getAudioTracks()[0]) throw new Error('Microphone track missing.');
+      if (audioCtx.state === 'suspended') await audioCtx.resume();
 
-      if (audioCtx.state === 'suspended') {
-        await audioCtx.resume();
-      }
-      const rate = audioCtx.sampleRate;
+      // Load the AudioWorklet
+      await audioCtx.audioWorklet.addModule('/audio-processor.js');
 
       const source = audioCtx.createMediaStreamSource(stream);
       sourceRef.current = source;
 
-      const BUFFER_SIZE = 4096;
-      const processor = audioCtx.createScriptProcessor(BUFFER_SIZE, 1, 1);
-      processorRef.current = processor;
+      const workletNode = new AudioWorkletNode(audioCtx, 'audio-processor');
+      processorRef.current = workletNode;
 
-      processor.onaudioprocess = (e) => {
+      isProcessingActiveRef.current = true;
+
+      workletNode.port.onmessage = (e) => {
+        if (!isProcessingActiveRef.current || !ipcRenderer) return;
         try {
-          const inputData = e.inputBuffer.getChannelData(0);
-          const int16Buffer = float32ToInt16(inputData);
-          if (ipcRenderer) {
-            ipcRenderer.send('audio-chunk', new Uint8Array(int16Buffer));
-          }
+          const float32 = e.data;
+          const int16Buffer = float32ToInt16(float32);
+          ipcRenderer.send('audio-chunk', new Uint8Array(int16Buffer));
         } catch (err) {
-          console.error('[onaudioprocess] Audio chunk processing failed:', err);
+          console.error('[worklet] chunk processing failed:', err);
         }
       };
 
-      const gain = audioCtx.createGain();
-      gain.gain.value = 0;
-
-      source.connect(processor);
-      processor.connect(gain);
-      gain.connect(audioCtx.destination);
+      source.connect(workletNode);
+      // No need to connect to destination — worklet runs headlessly
 
       const spName = languageOptions.find(l => l.code === spLang)?.name || spLang;
       const tgName = languageOptions.find(l => l.code === tgLang)?.name || tgLang;
       if (ipcRenderer) {
-        ipcRenderer.send('capture-started', rate, 'notetaker', spLang, tgLang, spName, tgName);
+        ipcRenderer.send('capture-started', audioCtx.sampleRate, 'notetaker', spLang, tgLang, spName, tgName);
       }
     } catch (err) {
       console.error('[notetaker] microphone capture failed:', err);
@@ -239,26 +332,31 @@ export default function Notetaker({ token, user, onLogout, onBackToLanding, onGo
   };
 
   const stopAudioCapture = async () => {
+    isProcessingActiveRef.current = false;
+    audioChunkQueueRef.current = [];
+    audioFlushScheduledRef.current = false;
+
     if (processorRef.current) {
-      try { processorRef.current.disconnect(); } catch (_) {}
-      processorRef.current.onaudioprocess = null;
+      try {
+        processorRef.current.port.onmessage = null;
+        processorRef.current.port.close();
+        processorRef.current.disconnect();
+      } catch (_) { }
       processorRef.current = null;
     }
     if (sourceRef.current) {
-      try { sourceRef.current.disconnect(); } catch (_) {}
+      try { sourceRef.current.disconnect(); } catch (_) { }
       sourceRef.current = null;
     }
     if (audioContextRef.current) {
-      audioContextRef.current.close().catch(() => {});
+      audioContextRef.current.close().catch(() => { });
       audioContextRef.current = null;
     }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach(t => t.stop());
       streamRef.current = null;
     }
-    if (ipcRenderer) {
-      ipcRenderer.send('capture-stopped');
-    }
+    if (ipcRenderer) ipcRenderer.send('capture-stopped');
 
     const finalTranscript = accumulatedTranscriptRef.current;
     if (!finalTranscript.trim()) {
@@ -315,6 +413,87 @@ export default function Notetaker({ token, user, onLogout, onBackToLanding, onGo
       setIsGenerating(false);
     }
   };
+
+  // const stopAudioCapture = async () => {
+  //   isProcessingActiveRef.current = false;
+  //   audioChunkQueueRef.current = [];      // <-- add this line
+  //   audioFlushScheduledRef.current = false;
+  //   if (processorRef.current) {
+  //     try { processorRef.current.disconnect(); } catch (_) { }
+  //     processorRef.current.onaudioprocess = null;
+  //     processorRef.current = null;
+  //   }
+  //   if (sourceRef.current) {
+  //     try { sourceRef.current.disconnect(); } catch (_) { }
+  //     sourceRef.current = null;
+  //   }
+  //   if (audioContextRef.current) {
+  //     audioContextRef.current.close().catch(() => { });
+  //     audioContextRef.current = null;
+  //   }
+  //   if (streamRef.current) {
+  //     streamRef.current.getTracks().forEach(t => t.stop());
+  //     streamRef.current = null;
+  //   }
+  //   if (ipcRenderer) {
+  //     ipcRenderer.send('capture-stopped');
+  //   }
+
+  //   const finalTranscript = accumulatedTranscriptRef.current;
+  //   if (!finalTranscript.trim()) {
+  //     setChatMessages(prev => [
+  //       ...prev,
+  //       { sender: 'ai', text: 'Recording stopped. No speech was detected, so notes could not be generated.' }
+  //     ]);
+  //     return;
+  //   }
+
+  //   setRightTab('notes');
+  //   setIsGenerating(true);
+  //   setChatMessages(prev => [
+  //     ...prev,
+  //     { sender: 'ai', text: `Recording stopped. AI is writing notes in ${languageOptions.find(l => l.code === targetLangRef.current)?.name}...` }
+  //   ]);
+
+  //   try {
+  //     const spName = languageOptions.find(l => l.code === spokenLangRef.current)?.name || spokenLangRef.current;
+  //     const tgName = languageOptions.find(l => l.code === targetLangRef.current)?.name || targetLangRef.current;
+
+  //     if (ipcRenderer) {
+  //       const [notesRes, aiNotesRes] = await Promise.all([
+  //         ipcRenderer.invoke('generate-notes', {
+  //           transcript: finalTranscript,
+  //           spokenLanguage: spName,
+  //           targetLanguage: tgName
+  //         }),
+  //         ipcRenderer.invoke('generate-ai-notes', {
+  //           transcript: finalTranscript,
+  //           spokenLanguage: spName,
+  //           targetLanguage: tgName
+  //         })
+  //       ]);
+
+  //       if (notesRes.ok) {
+  //         setGeneratedNotes(notesRes.notes);
+  //         setDisplayedNotesLang(tgName);
+  //       } else {
+  //         setGeneratedNotes('Failed to generate notes: ' + notesRes.error);
+  //       }
+
+  //       if (aiNotesRes.ok) {
+  //         setGeneratedAiNotes(aiNotesRes.notes);
+  //       } else {
+  //         setGeneratedAiNotes('Failed to generate AI notes: ' + aiNotesRes.error);
+  //       }
+  //     }
+  //   } catch (err) {
+  //     console.error('Error generating notes:', err);
+  //     setGeneratedNotes('Error calling AI note generation service.');
+  //     setGeneratedAiNotes('Error calling AI note generation service.');
+  //   } finally {
+  //     setIsGenerating(false);
+  //   }
+  // };
 
   // Listen for transcriptions from Electron
   useEffect(() => {
@@ -376,23 +555,42 @@ export default function Notetaker({ token, user, onLogout, onBackToLanding, onGo
     };
   }, []);
 
-  const handleSendChat = (e) => {
+  const handleSendChat = async (e) => {
     e.preventDefault();
     if (!chatInput.trim()) return;
 
     const userMsg = chatInput.trim();
     setChatInput('');
     setChatMessages(prev => [...prev, { sender: 'user', text: userMsg }]);
+    setChatMessages(prev => [...prev, { sender: 'ai', text: 'Thinking...' }]);
 
-    setTimeout(() => {
-      let aiResponse = "I'm analyzing your request. Based on standard interview best practices, try to use the STAR method (Situation, Task, Action, Result) to structure your response.";
-      if (userMsg.toLowerCase().includes('help') || userMsg.toLowerCase().includes('tips')) {
-        aiResponse = "Tip: Keep your answers concise (under 2 minutes). Focus on your personal contributions rather than the team's general actions.";
-      } else if (userMsg.toLowerCase().includes('question')) {
-        aiResponse = "Here is a common question you might get: 'Tell me about a time you had to deal with a difficult stakeholder. How did you handle it?'";
+    try {
+      if (ipcRenderer) {
+        const res = await ipcRenderer.invoke('notetaker-chat-ask', { question: userMsg });
+        if (res.ok) {
+          setChatMessages(prev => {
+            const filtered = prev.filter(msg => msg.text !== 'Thinking...');
+            return [...filtered, { sender: 'ai', text: res.answer }];
+          });
+        } else {
+          setChatMessages(prev => {
+            const filtered = prev.filter(msg => msg.text !== 'Thinking...');
+            return [...filtered, { sender: 'ai', text: 'Error generating response: ' + res.error }];
+          });
+        }
+      } else {
+        setChatMessages(prev => {
+          const filtered = prev.filter(msg => msg.text !== 'Thinking...');
+          return [...filtered, { sender: 'ai', text: 'AI advice is only available when running inside the desktop app.' }];
+        });
       }
-      setChatMessages(prev => [...prev, { sender: 'ai', text: aiResponse }]);
-    }, 1000);
+    } catch (err) {
+      console.error('Chat error:', err);
+      setChatMessages(prev => {
+        const filtered = prev.filter(msg => msg.text !== 'Thinking...');
+        return [...filtered, { sender: 'ai', text: 'Failed to communicate with AI service.' }];
+      });
+    }
   };
 
   const fetchPastSessions = async () => {
@@ -435,8 +633,8 @@ export default function Notetaker({ token, user, onLogout, onBackToLanding, onGo
     { id: 3, title: 'Amazon System Design Session', date: '2026-06-05', duration: '40:02' }
   ];
 
-  const displaySessions = pastSessions.length > 0 ? pastSessions.map(sess => {
-    const formattedDuration = sess.durationSeconds 
+  const displaySessions = pastSessions.map(sess => {
+    const formattedDuration = sess.durationSeconds
       ? `${Math.floor(sess.durationSeconds / 60)}:${String(sess.durationSeconds % 60).padStart(2, '0')}`
       : '00:00';
     
@@ -456,7 +654,7 @@ export default function Notetaker({ token, user, onLogout, onBackToLanding, onGo
       date: formattedDate,
       duration: formattedDuration
     };
-  }) : pastSessionsMock;
+  });
 
   return (
     <div className="interview-panel-root notetaker-root">
@@ -611,7 +809,7 @@ export default function Notetaker({ token, user, onLogout, onBackToLanding, onGo
           ) : (
             <div className="notetaker-past-sessions">
               <h3 className="notetaker-section-title">Your Past Sessions</h3>
-              {displaySessions.map((sess) => (
+              {displaySessions?.length > 0 ? displaySessions.map((sess) => (
                 <div
                   className="notetaker-past-item"
                   key={sess.id}
@@ -626,7 +824,13 @@ export default function Notetaker({ token, user, onLogout, onBackToLanding, onGo
                     <span className="past-duration"><i className="fa-regular fa-clock"></i> {sess.duration}</span>
                   </div>
                 </div>
-              ))}
+              )) : <div className="notetaker-empty-state">
+                <div className="empty-icon">
+                  <i className="fa-regular fa-clock"></i>
+                </div>
+                <h3>No Past Sessions Yet</h3>
+                <p>Once you start recording interviews, your session history will appear here.</p>
+              </div>}
             </div>
           )}
         </section>
@@ -714,6 +918,7 @@ export default function Notetaker({ token, user, onLogout, onBackToLanding, onGo
                       placeholder="Ask the AI copilot for advice..."
                       value={chatInput}
                       onChange={(e) => setChatInput(e.target.value)}
+                      disabled={isThinking}
                     />
                     <button className="notetaker-chat-send-btn" type="submit">
                       <i className="fa-solid fa-paper-plane"></i>
@@ -728,7 +933,7 @@ export default function Notetaker({ token, user, onLogout, onBackToLanding, onGo
                   <div className="notetaker-ready-state" style={{ padding: '40px 0' }}>
                     <i className="fa-solid fa-spinner fa-spin" style={{ fontSize: '32px', color: '#4a9eff', marginBottom: '16px' }}></i>
                     <h3 className="notetaker-ready-title">Generating Notes</h3>
-                    <p className="notetaker-ready-subtitle">AI is analyzing the speech transcript and writing your notes in {languageOptions.find(l => l.code === targetLangRef.current)?.name}...</p>
+                    <p className="notetaker-ready-subtitle">AI is analyzing the speech transcript and writing your notes in {languageOptions.find(l => l.code === targetLang)?.name}...</p>
                   </div>
                 ) : generatedNotes ? (
                   <div className="feedback-section" style={{ width: '100%' }}>
@@ -753,7 +958,7 @@ export default function Notetaker({ token, user, onLogout, onBackToLanding, onGo
                   <div className="notetaker-ready-state" style={{ padding: '40px 0' }}>
                     <i className="fa-solid fa-spinner fa-spin" style={{ fontSize: '32px', color: '#4a9eff', marginBottom: '16px' }}></i>
                     <h3 className="notetaker-ready-title">Generating AI Notes</h3>
-                    <p className="notetaker-ready-subtitle">AI is compiling the structured meeting notes in {languageOptions.find(l => l.code === targetLangRef.current)?.name}...</p>
+                    <p className="notetaker-ready-subtitle">AI is compiling the structured meeting notes in {languageOptions.find(l => l.code === targetLang)?.name}...</p>
                   </div>
                 ) : generatedAiNotes ? (
                   <div className="feedback-section" style={{ width: '100%' }}>

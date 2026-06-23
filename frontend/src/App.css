@@ -4621,7 +4621,7 @@ body {
   gap: 16px;
   padding-right: 8px;
   min-height: 250px;
-  max-height: 350px;
+  max-height: 520px;
 }
 
 .notetaker-ready-state {
@@ -4808,12 +4808,14 @@ body {
   background: #e0f2fe;
   color: #0369a1;
   border-top-right-radius: 2px;
+  text-align: justify;
 }
 
 .notetaker-msg-bubble.ai .msg-text {
   background: #ecfdf5;
   color: #065f46;
   border-top-left-radius: 2px;
+  text-align: justify;
 }
 
 .notetaker-feedback-panel {
@@ -4821,6 +4823,47 @@ body {
   flex-direction: column;
   gap: 20px;
   padding: 10px 0;
+}
+
+.notetaker-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 40px 20px;
+  flex: 1;
+  border: 2px dashed #e2e8f0;
+  border-radius: 16px;
+  background: #fafafa;
+}
+
+.notetaker-empty-state .empty-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #e2e8f0;
+  color: #94a3b8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  margin-bottom: 16px;
+}
+
+.notetaker-empty-state h3 {
+  font-size: 18px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0 0 8px 0;
+}
+
+.notetaker-empty-state p {
+  font-size: 13.5px;
+  color: #64748b;
+  max-width: 320px;
+  line-height: 1.4;
+  margin: 0 0 24px 0;
 }
 
 .feedback-section {
